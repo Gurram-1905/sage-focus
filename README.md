@@ -21,6 +21,36 @@ If you look away or look down at a phone for more than 2 seconds, the timer paus
 
 Sage Focus loads the **MediaPipe FaceMesh** model to track 468 3D facial landmarks. It computes normalized, hardware-independent head pose ratios every 100ms:
 
+```mermaid
+graph TD
+    Start([Start Session]) --> Web[Webcam Captures Frame]
+    Web --> FaceDetect{Face Detected?}
+    
+    FaceDetect -- No --> DistState[Mark Distracted]
+    FaceDetect -- Yes --> Calc[Calculate Yaw & Pitch Ratios]
+    
+    Calc --> ValYaw{Yaw |Ratio| > 0.12 or Pitch > 0.62?}
+    ValYaw -- Yes --> DistState
+    ValYaw -- No --> FocusState[Mark Focused]
+    
+    DistState --> GraceCheck{Distracted > 2s?}
+    GraceCheck -- No --> TickGrace[Timer Continues / Border Flashes Orange]
+    GraceCheck -- Yes --> PauseTimer[Pause Timer & Increment Distraction Count]
+    
+    PauseTimer --> CountCheck{Distractions >= 5?}
+    CountCheck -- Yes --> ResetSession[Reset Timer to 25:00 & Alert User]
+    CountCheck -- No --> BlockerActive[Blocker Active - Social Media Blocked]
+    
+    FocusState --> ResetGrace[Reset Grace Timer]
+    ResetGrace --> DecTimer[Decrement Focus Timer 1s]
+    DecTimer --> BlockerActive
+    
+    BlockerActive --> NextFrame[Process Next Frame]
+    NextFrame --> Web
+    
+    ResetSession --> EndSession([Session Ended])
+```
+
 1.  **Yaw Ratio (Horizontal Orientation)**:
     Checks if you are looking to the left or right of the screen.
     $$YawRatio = \frac{x_{nose} - x_{left}}{x_{right} - x_{left}} - 0.5$$
