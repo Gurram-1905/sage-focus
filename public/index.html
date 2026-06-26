@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Sage Focus - AI Gaze Tracking Pomodoro Companion</title>
+    <!-- Fonts and Icons -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Outfit:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    
+    <!-- MediaPipe Libraries from jsDelivr -->
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js" crossorigin="anonymous"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js" crossorigin="anonymous"></script>
+    
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="app-container">
+        <!-- Header -->
+        <header class="app-header">
+            <div class="logo-area">
+                <i class="fa-solid fa-graduation-cap logo-icon"></i>
+                <div class="logo-text">
+                    <h1>Sage Focus</h1>
+                    <p>AI-Powered Pomodoro Study Companion</p>
+                </div>
+            </div>
+            <div id="server-status" class="status-badge status-offline">
+                <span class="pulse-dot"></span>
+                <span class="status-label"><i class="fa-solid fa-server"></i> Blocker: Offline</span>
+            </div>
+        </header>
+
+        <!-- Main Body Grid -->
+        <main class="app-body">
+            <!-- Left Panel: Webcam Gaze Monitor -->
+            <section class="panel-card camera-panel">
+                <div class="panel-header">
+                    <h2><i class="fa-solid fa-eye"></i> Gaze & Attention Tracker</h2>
+                    <span id="tracker-state" class="state-indicator state-idle">Idle</span>
+                </div>
+                
+                <div class="video-container">
+                    <video id="webcam" autoplay playsinline muted></video>
+                    <canvas id="overlay-canvas"></canvas>
+                    
+                    <!-- Startup/Calibration Overlay -->
+                    <div id="calibration-overlay" class="overlay-msg active">
+                        <i class="fa-solid fa-camera fa-2x animate-pulse"></i>
+                        <p>Camera inactive. Click "Start Session" to begin tracking.</p>
+                    </div>
+                </div>
+
+                <!-- Calibration/Metric Details -->
+                <div class="gaze-metrics">
+                    <div class="metric-box">
+                        <span class="metric-label">Yaw (Look Left/Right)</span>
+                        <div class="metric-bar-container">
+                            <div id="yaw-bar" class="metric-bar"></div>
+                            <div class="threshold-marker left" style="left: calc(50% - 12%);"></div>
+                            <div class="threshold-marker right" style="left: calc(50% + 12%);"></div>
+                        </div>
+                        <span id="yaw-val" class="metric-value">0.00</span>
+                    </div>
+
+                    <div class="metric-box">
+                        <span class="metric-label">Pitch (Look Down/Up)</span>
+                        <div class="metric-bar-container">
+                            <div id="pitch-bar" class="metric-bar-vertical"></div>
+                            <div class="threshold-marker pitch" style="bottom: 62%;"></div>
+                        </div>
+                        <span id="pitch-val" class="metric-value">0.00</span>
+                    </div>
+                </div>
+            </section>
+
+            <!-- Right Panel: Timer and Statistics -->
+            <section class="panel-card timer-panel">
+                <div class="timer-display-container">
+                    <svg class="progress-ring" width="220" height="220">
+                        <circle class="progress-ring-bg" stroke="#1d2030" stroke-width="8" fill="transparent" r="96" cx="110" cy="110"/>
+                        <circle id="progress-ring-bar" stroke="var(--primary-color)" stroke-width="8" stroke-dasharray="603.18" stroke-dashoffset="0" stroke-linecap="round" fill="transparent" r="96" cx="110" cy="110"/>
+                    </svg>
+                    <div class="timer-text-overlay">
+                        <div id="timer-digits">25:00</div>
+                        <div id="session-phase-label">FOCUS SESSION</div>
+                    </div>
+                </div>
+
+                <!-- Controls -->
+                <div class="timer-controls">
+                    <button id="btn-start" class="btn btn-primary"><i class="fa-solid fa-play"></i> Start Session</button>
+                    <button id="btn-pause" class="btn btn-secondary" disabled><i class="fa-solid fa-pause"></i> Pause</button>
+                    <button id="btn-reset" class="btn btn-danger"><i class="fa-solid fa-arrows-rotate"></i> Reset</button>
+                </div>
+
+                <!-- Block Toggle and Status Messages -->
+                <div class="blocker-control-card">
+                    <div class="toggle-row">
+                        <div class="toggle-info">
+                            <span class="toggle-title"><i class="fa-solid fa-shield-halved"></i> Social Media Blocker</span>
+                            <span id="blocker-desc" class="toggle-subtitle">Requires helper server.</span>
+                        </div>
+                        <label class="switch">
+                            <input type="checkbox" id="blocker-toggle" disabled>
+                            <span class="slider round"></span>
+                        </label>
+                    </div>
+                    <div id="blocker-warning" class="warning-banner">
+                        <i class="fa-solid fa-triangle-exclamation"></i>
+                        <span>Web blocker disabled. Run <strong>run_server.bat</strong> as Administrator to block social media.</span>
+                    </div>
+                </div>
+
+                <!-- Stats Dashboard -->
+                <div class="stats-dashboard">
+                    <div class="stat-card">
+                        <div class="stat-icon red-bg"><i class="fa-solid fa-circle-exclamation"></i></div>
+                        <div class="stat-content">
+                            <span class="stat-val" id="stat-lookaways">0 / 5</span>
+                            <span class="stat-lbl">Distractions</span>
+                        </div>
+                    </div>
+
+                    <div class="stat-card">
+                        <div class="stat-icon green-bg"><i class="fa-solid fa-clock"></i></div>
+                        <div class="stat-content">
+                            <span class="stat-val" id="stat-focus-time">0m 0s</span>
+                            <span class="stat-lbl">Focus Earned</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        </main>
+
+        <!-- Information / Context Section (NEP 2020 & Neuroscience) -->
+        <footer class="app-footer">
+            <div class="info-grid">
+                <div class="info-card">
+                    <h3><i class="fa-solid fa-brain"></i> Neuroscientific Basis</h3>
+                    <p>When distracted, the brain incurs a "Refocus Tax" costing up to 23 minutes of peak cognitive performance. Sage Focus enforces immediate visual accountability to preserve your flow state.</p>
+                </div>
+                <div class="info-card">
+                    <h3><i class="fa-solid fa-landmark"></i> National Policy Alignment</h3>
+                    <p>Designed under India's NEP 2020 & Samagra Shiksha framework to provide low-cost, offline, ICT-enabled self-regulated learning tools that require zero expensive hardware.</p>
+                </div>
+                <div class="info-card">
+                    <h3><i class="fa-solid fa-key"></i> How to Use</h3>
+                    <p>Allow camera access. Sit straight. When you look away or use your phone (tilt head down) for >2 seconds, the timer pauses and social media is temporarily unblocked until you focus again.</p>
+                </div>
+            </div>
+            <div class="copyright">
+                Sage Focus Study Suite &bull; Locally Protected, 100% Offline
+            </div>
+        </footer>
+    </div>
+    
+    <script src="app.js"></script>
+</body>
+</html>
